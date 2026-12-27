@@ -15,7 +15,7 @@ An owl sees in the dark and stays alert. SafeOwl helps you notice what happens q
 | **Measured** | 40% of attack simulations caught on the tuning set (10% before tuning), **11% on fresh ones**. [How it was tested](docs/test-results.md) |
 | **Light** | 0.15% of one processor core and 13 MB of memory for the service during the attack tests |
 | **Limited rights** | The service runs under its own restricted account, is read-only and sends nothing over the network |
-| **Tested** | 57 automated tests, plus install, update and uninstall runs on a clean Windows 11 virtual machine |
+| **Tested** | 58 automated tests, plus install, update and uninstall runs on a clean Windows 11 virtual machine |
 
 **Built with:** Rust, TypeScript, React, Tauri, SQLite, Sysmon, PowerShell, NSIS and GitHub Actions.
 
@@ -34,11 +34,11 @@ flowchart LR
 ```
 
 ## Install
-> **Beta:** version 0.5.0 is the first public version. False alarms in everyday use have not been measured yet.
+> **Beta:** this is an early public version. False alarms in everyday use have not been measured yet.
 
 Needs 64-bit Windows 11. Download `SafeOwl_<version>_x64-setup.exe` from the [Releases page](https://github.com/Rohan-1854/safeowl/releases) and run it. It is not signed yet, so Windows may show "Unknown publisher". Compare the file with `SHA256SUMS.txt` from the same release first:
 ```
-Get-FileHash ".\SafeOwl_0.5.0_x64-setup.exe"
+Get-FileHash ".\SafeOwl_0.5.1_x64-setup.exe"
 ```
 
 New here? Read the [user guide](docs/user-guide.md). The [threat model](docs/threat-model.md) lists what it defends against and what it does not.

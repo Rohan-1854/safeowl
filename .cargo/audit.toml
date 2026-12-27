@@ -1,8 +1,0 @@
-[advisories]
-ignore = [
-  # zbus is used only on Linux, by tauri-plugin-single-instance, which does not
-  # accept the fixed version yet. SafeOwl is built only for Windows, and the
-  # Build workflow fails if zbus ever becomes part of it. Remove this once the
-  # plugin moves to zbus 6.9 or later.
-  "RUSTSEC-2026-0724",
-]

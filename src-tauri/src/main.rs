@@ -4,6 +4,7 @@ mod watch;
 
 use safeowl_core::{
     history::{Action, AppUsage, Averager, History, Point},
+    instance,
     model::{Snapshot, Target},
     protocol::{Request, Response},
     sampler::Sampler,
@@ -141,8 +142,13 @@ fn explain_tray(app: &AppHandle) {
 }
 
 fn main() {
+    let first = match instance::claim("app.safeowl.desktop") {
+        Ok(None) => return,
+        Ok(first) => first,
+        // Running twice is better than not starting at all.
+        Err(e) => { eprintln!("other copies cannot be detected: {e}"); None }
+    };
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| open_window(app)))
         .plugin(tauri_plugin_autostart::Builder::new().arg("--hidden").app_name("SafeOwl").build())
         .setup(|app| {
             let folder = app.path().app_local_data_dir()?;
@@ -152,6 +158,10 @@ fn main() {
             app.manage(shared.clone());
             let sampler = Sampler::new()?;
             build_tray(app.handle())?;
+            if let Some(first) = first {
+                let app = app.handle().clone();
+                std::thread::spawn(move || while first.asked() { open_window(&app); });
+            }
             std::thread::spawn({ let shared = shared.clone(); move || sample(shared, sampler) });
             std::thread::spawn({ let app = app.handle().clone(); move || watch::follow(app, shared) });
             if !std::env::args().any(|a| a == "--hidden") { open_window(app.handle()); }

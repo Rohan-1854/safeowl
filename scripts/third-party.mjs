@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 
 const texts = new Map(), missing = [];
 function add(name, license, folder) {
-  const files = readdirSync(folder, { withFileTypes: true }).filter((f) => f.isFile() && /^(licen[sc]e|copying|notice|unlicense)/i.test(f.name));
+  const files = readdirSync(folder, { withFileTypes: true }).filter((f) => f.isFile() && /^((mit|apache)-)?(licen[sc]e|copying|notice|unlicense)/i.test(f.name));
   if (!files.length) missing.push(`${name} (${license ?? "see its project page"})`);
   for (const f of files) {
     const text = readFileSync(join(folder, f.name), "utf8").replace(/\r/g, "").trim();

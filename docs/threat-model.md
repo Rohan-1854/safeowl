@@ -1,6 +1,6 @@
 # Threat model
 
-Covers SafeOwl 0.5.0. "Tested" means an automated test or a run on a real PC, not a proof.
+Covers SafeOwl 0.5.1. "Tested" means an automated test or a run on a real PC, not a proof.
 
 ## What it is for
 Helping one person on a home PC notice suspicious programs and understand them. It is a second pair of eyes next to Microsoft Defender. It does not block, remove or quarantine anything.

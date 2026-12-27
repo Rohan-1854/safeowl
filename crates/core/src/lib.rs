@@ -6,6 +6,7 @@ pub mod client;
 pub mod grouping;
 pub mod history;
 pub mod image_path;
+pub mod instance;
 pub mod model;
 pub mod protect;
 pub mod protocol;

@@ -1,6 +1,6 @@
 [package]
 name = "safeowl-service"
-version = "0.5.0"
+version = "0.5.1"
 license = "MIT"
 edition = "2021"
 description = "Read-only background service: Sysmon events, process tree and detection rules"
@@ -11,7 +11,7 @@ roxmltree = "0.21"
 rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-serde_yaml_ng = "0.10"
+yaml-rust2 = { version = "0.13", default-features = false }
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "sync", "time"] }
 windows-service = "0.8"
 windows = { version = "0.101", features = [

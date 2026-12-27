@@ -6,8 +6,9 @@
 
 use crate::event::Event;
 use serde::Deserialize;
-use serde_yaml_ng::{Mapping, Value};
+use serde_json::{Map, Value};
 use std::collections::BTreeMap;
+use yaml_rust2::{Yaml, YamlLoader};
 
 const BUNDLED: &str = include_str!("../../../rules/rules.yml");
 
@@ -41,16 +42,35 @@ enum Condition {
 }
 
 #[derive(Deserialize)]
-struct Source { title: String, id: String, level: String, explain: String, tags: Vec<String>, logsource: LogSource, detection: Mapping }
+struct Source { title: String, id: String, level: String, explain: String, tags: Vec<String>, logsource: LogSource, detection: Map<String, Value> }
 #[derive(Deserialize)]
 struct LogSource { category: String }
 
 pub fn bundled() -> Result<Vec<Rule>, String> { parse(BUNDLED) }
 
 pub fn parse(text: &str) -> Result<Vec<Rule>, String> {
-    serde_yaml_ng::Deserializer::from_str(text)
-        .map(|document| Source::deserialize(document).map_err(|e| e.to_string()).and_then(build))
+    documents(text)?.into_iter()
+        .map(|document| serde_json::from_value(document).map_err(|e| e.to_string()).and_then(build))
         .collect()
+}
+
+fn documents(text: &str) -> Result<Vec<Value>, String> {
+    YamlLoader::load_from_str(text).map_err(|e| e.to_string())?.iter().map(plain).collect()
+}
+
+/// Rules need only text, whole numbers, lists and named values.
+fn plain(yaml: &Yaml) -> Result<Value, String> {
+    Ok(match yaml {
+        Yaml::String(text) => Value::String(text.clone()),
+        Yaml::Integer(number) => Value::from(*number),
+        Yaml::Boolean(flag) => Value::Bool(*flag),
+        Yaml::Null => Value::Null,
+        Yaml::Array(list) => Value::Array(list.iter().map(plain).collect::<Result<_, _>>()?),
+        Yaml::Hash(map) => Value::Object(map.iter()
+            .map(|(key, value)| Ok((key.as_str().ok_or("names must be text")?.to_string(), plain(value)?)))
+            .collect::<Result<_, String>>()?),
+        Yaml::Real(_) | Yaml::Alias(_) | Yaml::BadValue => return Err("unsupported YAML value".into()),
+    })
 }
 
 fn build(source: Source) -> Result<Rule, String> {
@@ -72,7 +92,6 @@ fn build(source: Source) -> Result<Rule, String> {
     let mut selections = BTreeMap::new();
     let mut condition = None;
     for (key, value) in &source.detection {
-        let key = key.as_str().ok_or_else(|| fail("selection names must be text".into()))?;
         if key == "condition" {
             condition = value.as_str();
         } else {
@@ -88,18 +107,18 @@ fn build(source: Source) -> Result<Rule, String> {
 
 fn selection(value: &Value) -> Result<Selection, String> {
     match value {
-        Value::Mapping(map) => Ok(vec![tests(map)?]),
-        Value::Sequence(list) if !list.is_empty() => list.iter()
-            .map(|v| v.as_mapping().ok_or("keyword lists are not supported".to_string()).and_then(tests))
+        Value::Object(map) => Ok(vec![tests(map)?]),
+        Value::Array(list) if !list.is_empty() => list.iter()
+            .map(|v| v.as_object().ok_or("keyword lists are not supported".to_string()).and_then(tests))
             .collect(),
         _ => Err("a selection must contain fields".into()),
     }
 }
 
-fn tests(map: &Mapping) -> Result<Vec<Test>, String> {
+fn tests(map: &Map<String, Value>) -> Result<Vec<Test>, String> {
     if map.is_empty() { return Err("empty selection".into()); }
     map.iter().map(|(key, value)| {
-        let mut parts = key.as_str().ok_or("field names must be text")?.split('|');
+        let mut parts = key.split('|');
         let field = parts.next().unwrap_or_default().to_string();
         let (mut how, mut all) = (How::Equals, false);
         for modifier in parts {
@@ -111,7 +130,7 @@ fn tests(map: &Mapping) -> Result<Vec<Test>, String> {
                 other => return Err(format!("unsupported modifier {other}")),
             }
         }
-        let list = match value { Value::Sequence(list) => list.as_slice(), single => std::slice::from_ref(single) };
+        let list = match value { Value::Array(list) => list.as_slice(), single => std::slice::from_ref(single) };
         let values = list.iter().map(|v| match v {
             Value::String(s) if s.contains('*') => Err(format!("wildcards are not supported: {s}")),
             Value::String(s) if !s.is_empty() => Ok(s.to_lowercase()),
@@ -212,7 +231,7 @@ mod tests {
     #[test]
     fn every_rule_catches_its_attack_and_ignores_normal_use() {
         let rules = bundled().unwrap();
-        let samples: HashMap<String, Sample> = serde_yaml_ng::from_str(include_str!("../../../rules/samples.yml")).unwrap();
+        let samples: HashMap<String, Sample> = serde_json::from_value(documents(include_str!("../../../rules/samples.yml")).unwrap().remove(0)).unwrap();
         let ids: BTreeSet<_> = rules.iter().map(|r| r.id.clone()).collect();
         assert_eq!(ids.len(), rules.len(), "rule ids must be unique");
         assert_eq!(ids, samples.keys().cloned().collect(), "each rule needs samples");
