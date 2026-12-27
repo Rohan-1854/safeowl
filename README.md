@@ -8,10 +8,35 @@ An owl sees in the dark and stays alert. SafeOwl helps you notice what happens q
 
 **It warns about some suspicious behaviour but does not block or remove malware.** Keep Microsoft Defender on.
 
+## Highlights
+| | |
+|---|---|
+| **Detection** | 31 Sigma-format rules mapped to MITRE ATT&CK, each with a matching and a non-matching test event |
+| **Measured** | 40% of attack simulations caught on the tuning set (10% before tuning), **11% on fresh ones**. [How it was tested](docs/test-results.md) |
+| **Light** | 0.15% of one processor core and 13 MB of memory for the service during the attack tests |
+| **Limited rights** | The service runs under its own restricted account, is read-only and sends nothing over the network |
+| **Tested** | 57 automated tests, plus install, update and uninstall runs on a clean Windows 11 virtual machine |
+
+**Built with:** Rust, TypeScript, React, Tauri, SQLite, Sysmon, PowerShell, NSIS and GitHub Actions.
+
+**Security topics it covers:** detection engineering, Windows event logs, process trees, threat modelling, least privilege, attack simulation with Atomic Red Team, and code signature checks.
+
+## How it works
+```mermaid
+flowchart LR
+  W[Windows activity] --> S[Sysmon log]
+  S --> G[SafeOwl service<br/>limited account]
+  R[31 Sigma rules] --> G
+  G --> D[(7 days of events)]
+  G -->|read-only local pipe| A[SafeOwl app]
+  P[Running processes] --> A
+  A --> U[Plain-language warnings]
+```
+
 ## Install
 > **Beta:** version 0.5.0 is the first public version. False alarms in everyday use have not been measured yet.
 
-Needs 64-bit Windows 11. Download `SafeOwl_<version>_x64-setup.exe` from this project's Releases page and run it. It is not signed yet, so Windows may show "Unknown publisher". Compare the file with `SHA256SUMS.txt` from the same release first:
+Needs 64-bit Windows 11. Download `SafeOwl_<version>_x64-setup.exe` from the [Releases page](https://github.com/Rohan-1854/safeowl/releases) and run it. It is not signed yet, so Windows may show "Unknown publisher". Compare the file with `SHA256SUMS.txt` from the same release first:
 ```
 Get-FileHash ".\SafeOwl_0.5.0_x64-setup.exe"
 ```
