@@ -3,23 +3,41 @@ on:
   push: { branches: [main], tags: ["v*"] }
   pull_request:
 permissions: { contents: read }
+# Actions are pinned to exact versions, so a changed one cannot slip in.
 jobs:
-  build:
+  test:
     runs-on: windows-latest
     steps:
-      # Pinned to exact versions, so a changed action cannot slip into a build.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { persist-credentials: false }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: 24, cache: npm }
       - run: npm ci
-      - run: npm audit
       - run: npm test
       - run: npm run build
       - run: cargo test --workspace --locked
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - run: npm audit
       - run: cargo install cargo-audit --locked --version 0.22.2
       - run: cargo audit
+      - name: The package excused in .cargo/audit.toml is not in the Windows app
+        run: |
+          cargo tree --workspace --locked --target x86_64-pc-windows-msvc --prefix none > tree.txt
+          grep -q '^tauri v' tree.txt
+          if grep '^zbus v' tree.txt; then exit 1; fi
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
       - run: npm run installer
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: installer, path: target/release/bundle/nsis/*.exe, if-no-files-found: error }
