@@ -1,0 +1,42 @@
+<!-- What Windows' built-in Sysmon records for SafeOwl. Everything stays in the local event log. -->
+<Sysmon schemaversion="4.50">
+  <HashAlgorithms>SHA256</HashAlgorithms>
+  <EventFiltering>
+    <!-- An empty "exclude" records everything of that type. -->
+    <RuleGroup groupRelation="or"><ProcessCreate onmatch="exclude" /></RuleGroup>
+    <RuleGroup groupRelation="or"><ProcessTerminate onmatch="exclude" /></RuleGroup>
+    <RuleGroup groupRelation="or"><CreateRemoteThread onmatch="exclude" /></RuleGroup>
+    <RuleGroup groupRelation="or"><WmiEvent onmatch="exclude" /></RuleGroup>
+    <RuleGroup groupRelation="or"><ProcessTampering onmatch="exclude" /></RuleGroup>
+    <RuleGroup groupRelation="or">
+      <ProcessAccess onmatch="include">
+        <TargetImage condition="end with">\lsass.exe</TargetImage>
+      </ProcessAccess>
+    </RuleGroup>
+    <RuleGroup groupRelation="or">
+      <FileCreate onmatch="include">
+        <TargetFilename condition="contains">\Start Menu\Programs\Startup\</TargetFilename>
+      </FileCreate>
+    </RuleGroup>
+    <RuleGroup groupRelation="or">
+      <RegistryEvent onmatch="include">
+        <TargetObject condition="contains">\CurrentVersion\Run</TargetObject>
+        <TargetObject condition="end with">\Winlogon\Shell</TargetObject>
+        <TargetObject condition="end with">\Winlogon\Userinit</TargetObject>
+        <TargetObject condition="end with">\WDigest\UseLogonCredential</TargetObject>
+        <TargetObject condition="end with">\ImagePath</TargetObject>
+      </RegistryEvent>
+    </RuleGroup>
+    <!-- An empty "include" records nothing of that type. -->
+    <RuleGroup groupRelation="or"><FileCreateTime onmatch="include" /></RuleGroup>
+    <RuleGroup groupRelation="or"><NetworkConnect onmatch="include" /></RuleGroup>
+    <RuleGroup groupRelation="or"><DriverLoad onmatch="include" /></RuleGroup>
+    <RuleGroup groupRelation="or"><ImageLoad onmatch="include" /></RuleGroup>
+    <RuleGroup groupRelation="or"><RawAccessRead onmatch="include" /></RuleGroup>
+    <RuleGroup groupRelation="or"><FileCreateStreamHash onmatch="include" /></RuleGroup>
+    <RuleGroup groupRelation="or"><PipeEvent onmatch="include" /></RuleGroup>
+    <RuleGroup groupRelation="or"><DnsQuery onmatch="include" /></RuleGroup>
+    <RuleGroup groupRelation="or"><FileDelete onmatch="include" /></RuleGroup>
+    <RuleGroup groupRelation="or"><ClipboardChange onmatch="include" /></RuleGroup>
+  </EventFiltering>
+</Sysmon>

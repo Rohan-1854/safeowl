@@ -1,0 +1,14 @@
+{
+  "build": { "beforeBuildCommand": "npm run build && cargo build --release -p safeowl-service" },
+  "bundle": {
+    "active": true,
+    "resources": {
+      "../target/release/safeowl-service.exe": "service/safeowl-service.exe",
+      "../scripts/setup.ps1": "service/setup.ps1",
+      "../scripts/install-service.ps1": "service/install-service.ps1",
+      "../scripts/uninstall-service.ps1": "service/uninstall-service.ps1",
+      "../scripts/sysmon-config.xml": "service/sysmon-config.xml"
+    },
+    "windows": { "nsis": { "installMode": "perMachine", "installerHooks": "installer-hooks.nsh" } }
+  }
+}

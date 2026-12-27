@@ -1,0 +1,11 @@
+[workspace]
+members = ["crates/core", "crates/service", "src-tauri"]
+resolver = "2"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+# After an internal error, stop at once. Windows restarts the service, whereas
+# a half-working one could look healthy while watching nothing.
+panic = "abort"

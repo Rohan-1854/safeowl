@@ -1,0 +1,441 @@
+# SafeOwl detection rules, in Sigma format (one YAML document per rule).
+# "explain" is our own addition: the plain-language text shown to the user.
+# Every rule needs matching and non-matching samples in samples.yml.
+title: Office document started a command tool
+id: office-spawns-shell
+level: high
+tags: [attack.t1204.002]
+explain: Word, Excel, PowerPoint or Outlook started a tool that can run commands. Documents rarely need this, and harmful documents often do it.
+logsource: { category: process_creation, product: windows }
+detection:
+  parent:
+    ParentImage|endswith: ['\winword.exe', '\excel.exe', '\powerpnt.exe', '\outlook.exe']
+  child:
+    Image|endswith: ['\powershell.exe', '\pwsh.exe', '\cmd.exe', '\wscript.exe', '\cscript.exe', '\mshta.exe', '\rundll32.exe', '\regsvr32.exe']
+  condition: parent and child
+---
+title: Command from the Run box fetched something online
+id: run-box-download
+level: high
+tags: [attack.t1204.004]
+explain: A command that uses a web address was started from the desktop or the Run box. Fake "prove you are human" pages trick people into pasting commands like this.
+logsource: { category: process_creation, product: windows }
+detection:
+  parent:
+    ParentImage|endswith: '\explorer.exe'
+  tool:
+    Image|endswith: ['\powershell.exe', '\pwsh.exe', '\cmd.exe', '\mshta.exe', '\msiexec.exe']
+  web:
+    CommandLine|contains: ['http://', 'https://']
+  condition: parent and tool and web
+---
+title: PowerShell downloaded and ran code
+id: powershell-download-run
+level: medium
+tags: [attack.t1059.001, attack.t1105]
+explain: PowerShell fetched code from the internet and ran it straight away. Some installers do this, but so does a lot of malware. It is fine if you just installed something this way.
+logsource: { category: process_creation, product: windows }
+detection:
+  tool:
+    Image|endswith: ['\powershell.exe', '\pwsh.exe']
+  fetch:
+    CommandLine|contains: ['downloadstring', 'net.webclient', 'xmlhttp', 'invoke-webrequest', 'invoke-restmethod', 'iwr ', 'irm ']
+  run:
+    CommandLine|contains: ['iex', 'invoke-expression']
+  condition: tool and fetch and run
+---
+title: PowerShell ran a hidden, encoded command
+id: powershell-encoded-hidden
+level: medium
+tags: [attack.t1059.001, attack.t1027]
+explain: PowerShell ran in a hidden window with its command scrambled. Some management tools do this, but it is also a common way to hide what a command does.
+logsource: { category: process_creation, product: windows }
+detection:
+  tool:
+    Image|endswith: ['\powershell.exe', '\pwsh.exe']
+  encoded:
+    CommandLine|contains: [' -enc ', ' -encodedcommand ', ' -ec ', ' -e ']
+  hidden:
+    CommandLine|contains: ['-w hidden', '-windowstyle hidden', '-win hidden', '-w 1 ']
+  condition: tool and encoded and hidden
+---
+title: Windows script host opened a web address
+id: mshta-remote
+level: high
+tags: [attack.t1218.005]
+explain: An old Windows tool called mshta ran content from the internet. Normal apps almost never do this today.
+logsource: { category: process_creation, product: windows }
+detection:
+  tool:
+    Image|endswith: '\mshta.exe'
+  content:
+    CommandLine|contains: ['http://', 'https://', 'javascript:', 'vbscript:']
+  condition: tool and content
+---
+title: Windows tool used to download a file
+id: lolbin-download
+level: medium
+tags: [attack.t1105]
+explain: A built-in Windows tool that is not a browser was used to download a file. Attackers use these tools because they are already trusted.
+logsource: { category: process_creation, product: windows }
+detection:
+  certutil:
+    Image|endswith: '\certutil.exe'
+    CommandLine|contains: ['urlcache', 'verifyctl']
+  bitsadmin:
+    Image|endswith: '\bitsadmin.exe'
+    CommandLine|contains: ['/transfer', '/addfile']
+  web:
+    CommandLine|contains: ['http://', 'https://']
+  condition: (certutil or bitsadmin) and web
+---
+title: Program is posing as a Windows component
+id: fake-system-name
+level: high
+tags: [attack.t1036.005]
+explain: This program uses the name of a core Windows component but runs from the wrong folder. The real one only runs from Windows' own system folder.
+logsource: { category: process_creation, product: windows }
+detection:
+  name:
+    Image|endswith: ['\svchost.exe', '\lsass.exe', '\csrss.exe', '\services.exe', '\winlogon.exe', '\wininit.exe', '\smss.exe', '\spoolsv.exe', '\taskhostw.exe', '\runtimebroker.exe', '\sihost.exe', '\dwm.exe']
+  real:
+    # Exact places, because any program can write to some folders inside C:\Windows.
+    Image: ['C:\Windows\System32\svchost.exe', 'C:\Windows\System32\lsass.exe', 'C:\Windows\System32\csrss.exe', 'C:\Windows\System32\services.exe', 'C:\Windows\System32\winlogon.exe', 'C:\Windows\System32\wininit.exe', 'C:\Windows\System32\smss.exe', 'C:\Windows\System32\spoolsv.exe', 'C:\Windows\System32\taskhostw.exe', 'C:\Windows\System32\runtimebroker.exe', 'C:\Windows\System32\sihost.exe', 'C:\Windows\System32\dwm.exe', 'C:\Windows\SysWOW64\svchost.exe']
+  condition: name and not real
+---
+title: Program disguised as a document
+id: double-extension
+level: high
+tags: [attack.t1036.007]
+explain: The file name looks like a document or picture, but it is really a program. This trick is used to get people to open malware.
+logsource: { category: process_creation, product: windows }
+detection:
+  name:
+    Image|endswith: ['.pdf.exe', '.doc.exe', '.docx.exe', '.xls.exe', '.xlsx.exe', '.jpg.exe', '.png.exe', '.txt.exe', '.pdf.scr', '.docx.scr', '.jpg.scr']
+  condition: name
+---
+title: Backup copies were deleted
+id: shadow-copy-deletion
+level: high
+tags: [attack.t1490]
+explain: A command deleted the copies Windows keeps for restoring files. Ransomware does this just before locking files. If you did not do this, disconnect from the internet now.
+logsource: { category: process_creation, product: windows }
+detection:
+  vssadmin:
+    Image|endswith: '\vssadmin.exe'
+    CommandLine|contains|all: ['delete', 'shadows']
+  wmic:
+    Image|endswith: '\wmic.exe'
+    CommandLine|contains|all: ['shadowcopy', 'delete']
+  wbadmin:
+    Image|endswith: '\wbadmin.exe'
+    CommandLine|contains|all: ['delete', 'catalog']
+  wbadmin_state:
+    Image|endswith: '\wbadmin.exe'
+    CommandLine|contains|all: ['delete', 'systemstatebackup']
+  powershell:
+    Image|endswith: ['\powershell.exe', '\pwsh.exe']
+    CommandLine|contains|all: ['win32_shadowcopy', 'delete']
+  condition: 1 of them
+---
+title: Antivirus protection was weakened
+id: defender-weakened
+level: high
+tags: [attack.t1562.001]
+explain: A command turned off part of Microsoft Defender or told it to ignore a location. Malware does this to avoid being caught.
+logsource: { category: process_creation, product: windows }
+detection:
+  tool:
+    Image|endswith: ['\powershell.exe', '\pwsh.exe', '\cmd.exe']
+  disable:
+    CommandLine|contains|all: ['set-mppreference', '-disable']
+  exclude:
+    CommandLine|contains|all: ['add-mppreference', '-exclusion']
+  condition: tool and (disable or exclude)
+---
+title: Suspicious scheduled task was created
+id: suspicious-task
+level: medium
+tags: [attack.t1053.005]
+explain: Something set up a task that will run a script or a file from a temporary folder automatically. Malware uses this to come back after a restart.
+logsource: { category: process_creation, product: windows }
+detection:
+  tool:
+    Image|endswith: '\schtasks.exe'
+    CommandLine|contains: '/create'
+  target:
+    CommandLine|contains: ['\appdata\local\temp\', '\users\public\', 'powershell', 'cmd.exe', 'cmd /c', 'mshta', 'wscript', 'cscript', 'rundll32', 'regsvr32']
+  condition: tool and target
+---
+title: Program tried to read stored Windows passwords
+id: lsass-read
+level: high
+tags: [attack.t1003.001]
+explain: A program opened the part of Windows that holds sign-in secrets, with permission to read its memory. Password-stealing tools do this. Some antivirus products do too.
+logsource: { category: process_access, product: windows }
+detection:
+  target:
+    TargetImage|endswith: '\lsass.exe'
+    GrantedAccess: ['0x1010', '0x1410', '0x1418', '0x1438', '0x143a', '0x1f0fff', '0x1f1fff', '0x1fffff', '0x1f3fff']
+  trusted:
+    SourceImage|startswith: ['C:\Windows\System32\', 'C:\Program Files\', 'C:\Program Files (x86)\', 'C:\ProgramData\Microsoft\Windows Defender\']
+  condition: target and not trusted
+---
+title: Program injected code into another program
+id: remote-thread-user-folder
+level: high
+tags: [attack.t1055]
+explain: A program running from one of your personal folders started code inside a different program. Malware does this to hide inside something trusted. Some debugging tools do it too.
+logsource: { category: create_remote_thread, product: windows }
+detection:
+  source:
+    SourceImage|contains: ['\appdata\local\temp\', '\downloads\', '\users\public\']
+  condition: source
+---
+title: Running program was replaced in memory
+id: process-tampering
+level: high
+tags: [attack.t1055.012]
+explain: A program's contents were swapped after it started, so what is running may not match the file on disk. Malware uses this to look like a trusted program.
+logsource: { category: process_tampering, product: windows }
+detection:
+  any:
+    Type|contains: 'image is'
+  browser:
+    Image|startswith: ['C:\Program Files\', 'C:\Program Files (x86)\']
+  # Windows locks some of its own programs, such as the one that shows Defender's messages.
+  locked:
+    Type: 'Image is locked for access'
+    Image|startswith: 'C:\Windows\System32\'
+  condition: any and not browser and not locked
+---
+title: Suspicious program set to start with Windows
+id: autostart-registry
+level: medium
+tags: [attack.t1547.001]
+explain: Something was added to your startup list that runs a script or a file from a temporary or shared folder. Normal apps start from their own install folder.
+logsource: { category: registry_set, product: windows }
+detection:
+  key:
+    TargetObject|contains: '\currentversion\run'
+  value:
+    Details|contains: ['\appdata\local\temp\', '\users\public\', 'powershell', 'mshta', 'wscript', 'cscript']
+  condition: key and value
+---
+title: Script or program added to the Startup folder
+id: startup-folder-script
+level: medium
+tags: [attack.t1547.001]
+explain: A script or program was placed in the folder that Windows runs at sign-in. Normal apps usually put only a shortcut there.
+logsource: { category: file_event, product: windows }
+detection:
+  folder:
+    TargetFilename|contains: '\start menu\programs\startup\'
+  type:
+    TargetFilename|endswith: ['.exe', '.scr', '.bat', '.cmd', '.vbs', '.js', '.ps1', '.hta']
+  condition: folder and type
+---
+title: Windows tool is running under another name
+id: renamed-windows-tool
+level: high
+tags: [attack.t1036.003]
+explain: A Windows tool that can run commands was copied and given a different name. There is rarely a good reason to do this, and attackers do it to avoid being noticed.
+logsource: { category: process_creation, product: windows }
+detection:
+  original:
+    OriginalFileName: ['powershell.exe', 'cmd.exe', 'cscript.exe', 'wscript.exe', 'mshta.exe', 'rundll32.exe', 'regsvr32.exe', 'certutil.exe', 'wmic.exe']
+  normal:
+    Image|endswith: ['\powershell.exe', '\cmd.exe', '\cscript.exe', '\wscript.exe', '\mshta.exe', '\rundll32.exe', '\regsvr32.exe', '\certutil.exe', '\wmic.exe']
+  condition: original and not normal
+---
+title: Windows recovery was turned off
+id: recovery-disabled
+level: high
+tags: [attack.t1490]
+explain: A command stopped Windows from repairing itself when it cannot start. Ransomware does this just before locking files. If you did not do this, disconnect from the internet now.
+logsource: { category: process_creation, product: windows }
+detection:
+  tool:
+    Image|endswith: '\bcdedit.exe'
+  off:
+    CommandLine|contains|all: ['recoveryenabled', ' no']
+  ignore:
+    CommandLine|contains: 'ignoreallfailures'
+  condition: tool and (off or ignore)
+---
+title: An account was given full control of this PC
+id: new-administrator
+level: high
+tags: [attack.t1098.007]
+explain: A command made an account an administrator, which can change anything on this PC. If you did not do this, someone may be setting up a way back in.
+logsource: { category: process_creation, product: windows }
+detection:
+  # net.exe always hands this work to net1.exe.
+  net:
+    Image|endswith: '\net1.exe'
+    CommandLine|contains|all: ['localgroup', 'administrators', '/add']
+  powershell:
+    Image|endswith: ['\powershell.exe', '\pwsh.exe']
+    CommandLine|contains|all: ['add-localgroupmember', 'administrators']
+  condition: net or powershell
+---
+title: A new account was created by a command
+id: new-account
+level: medium
+tags: [attack.t1136.001]
+explain: A command added a new user account to this PC. It is fine if you or your IT support did this.
+logsource: { category: process_creation, product: windows }
+detection:
+  net:
+    Image|endswith: '\net1.exe'
+    CommandLine|contains|all: [' user ', '/add']
+  powershell:
+    Image|endswith: ['\powershell.exe', '\pwsh.exe']
+    CommandLine|contains: 'new-localuser'
+  condition: net or powershell
+---
+title: Password protection was weakened
+id: plain-text-passwords
+level: high
+tags: [attack.t1112]
+explain: A setting was changed so Windows keeps sign-in passwords in readable form in memory. Password-stealing tools do this, and normal programs do not.
+logsource: { category: registry_set, product: windows }
+detection:
+  key:
+    TargetObject|endswith: '\wdigest\uselogoncredential'
+    Details|contains: '0x00000001'
+  condition: key
+---
+title: The program that starts at sign-in was changed
+id: sign-in-program
+level: high
+tags: [attack.t1547.004]
+explain: Windows was told to run something different when you sign in. Malware does this to come back after a restart. Some shared or kiosk PCs do it on purpose.
+logsource: { category: registry_set, product: windows }
+detection:
+  key:
+    TargetObject|endswith: ['\winlogon\shell', '\winlogon\userinit']
+  usual:
+    Details: ['explorer.exe', 'C:\Windows\system32\userinit.exe,', 'C:\Windows\system32\userinit.exe']
+  condition: key and not usual
+---
+title: A hidden automatic action was set up
+id: wmi-autostart
+level: medium
+tags: [attack.t1546.003]
+explain: Something told Windows to run a command or script by itself when a certain event happens. Some PC makers' tools do this, but it is also a well-hidden way for malware to come back.
+logsource: { category: wmi_event, product: windows }
+detection:
+  created:
+    Operation: 'Created'
+  condition: created
+---
+title: Background service set to run a script
+id: service-runs-script
+level: medium
+tags: [attack.t1543.003]
+explain: A background service was set to run a command tool or a file from a personal folder. Services start by themselves with high rights, so malware likes to use them.
+logsource: { category: registry_set, product: windows }
+detection:
+  key:
+    TargetObject|contains: '\services\'
+    TargetObject|endswith: '\imagepath'
+  value:
+    Details|contains: ['powershell', 'cmd.exe', 'cmd /c', 'mshta', 'wscript', 'cscript', 'rundll32', '\users\public\', '\appdata\local\temp\']
+  # Hardware tools load their drivers from the temporary folder.
+  driver:
+    Details|endswith: '.sys'
+  condition: key and value and not driver
+---
+title: Windows tool was used to run a script
+id: script-through-windows-tool
+level: high
+tags: [attack.t1218]
+explain: A Windows tool meant for loading program parts was used to run a script or something from the internet. Attackers do this because the tool itself is trusted.
+logsource: { category: process_creation, product: windows }
+detection:
+  regsvr32:
+    Image|endswith: '\regsvr32.exe'
+    CommandLine|contains: ['scrobj', 'http://', 'https://']
+  rundll32:
+    Image|endswith: '\rundll32.exe'
+    CommandLine|contains: ['javascript:', 'vbscript:', 'http://', 'https://']
+  condition: regsvr32 or rundll32
+---
+title: A program's memory was copied to a file
+id: memory-dump
+level: high
+tags: [attack.t1003.001]
+explain: A command saved everything another program had in memory. This is a common way to steal passwords. Support staff sometimes do it to find the cause of a crash.
+logsource: { category: process_creation, product: windows }
+detection:
+  comsvcs:
+    Image|endswith: '\rundll32.exe'
+    CommandLine|contains: 'comsvcs'
+  leakdiag:
+    Image|endswith: '\rdrleakdiag.exe'
+    CommandLine|contains: 'fullmemdmp'
+  procdump:
+    CommandLine|contains|all: ['-ma ', 'lsass']
+  condition: 1 of them
+---
+title: Download set to run a program when done
+id: download-then-run
+level: medium
+tags: [attack.t1197]
+explain: A background download was told to start a program when it finishes. Malware uses this to run without being noticed.
+logsource: { category: process_creation, product: windows }
+detection:
+  bits:
+    Image|endswith: '\bitsadmin.exe'
+    CommandLine|contains: '/setnotifycmdline'
+  condition: bits
+---
+# Low rules are common in normal use. They only matter together with others.
+title: Program ran from a temporary or download folder
+id: temp-folder-program
+level: low
+tags: [attack.t1204.002]
+explain: The program ran from your Downloads or temporary folder. Installers do this all the time.
+logsource: { category: process_creation, product: windows }
+detection:
+  place:
+    Image|contains: ['\appdata\local\temp\', '\downloads\']
+  condition: place
+---
+title: Program in a temporary folder started a command tool
+id: temp-parent-shell
+level: low
+tags: [attack.t1059]
+explain: A program in your Downloads or temporary folder ran a command. Many installers do this too.
+logsource: { category: process_creation, product: windows }
+detection:
+  parent:
+    ParentImage|contains: ['\appdata\local\temp\', '\downloads\']
+  tool:
+    Image|endswith: ['\powershell.exe', '\pwsh.exe', '\cmd.exe', '\wscript.exe', '\cscript.exe']
+  condition: parent and tool
+---
+title: Something looked up accounts or PC details
+id: system-lookup
+level: low
+tags: [attack.t1033]
+explain: A command asked who is signed in or how this PC is set up. Support tools do this, and so do intruders looking around.
+logsource: { category: process_creation, product: windows }
+detection:
+  tool:
+    Image|endswith: ['\whoami.exe', '\systeminfo.exe', '\nltest.exe', '\quser.exe']
+  condition: tool
+---
+title: Script ran from a temporary or download folder
+id: downloaded-script
+level: low
+tags: [attack.t1059]
+explain: A script in your Downloads or temporary folder was run. Developer tools and installers do this often.
+logsource: { category: process_creation, product: windows }
+detection:
+  tool:
+    Image|endswith: ['\powershell.exe', '\pwsh.exe', '\wscript.exe', '\cscript.exe']
+  place:
+    CommandLine|contains: ['\appdata\local\temp\', '\downloads\']
+  condition: tool and place
