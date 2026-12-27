@@ -33,6 +33,8 @@ flowchart LR
   A --> U[Plain-language warnings]
 ```
 
+For the full design, the reasons behind it and what is planned next, read [architecture and roadmap](docs/architecture.md).
+
 ## Install
 > **Beta:** this is an early public version. False alarms in everyday use have not been measured yet.
 
